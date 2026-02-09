@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>문명 시뮬레이션</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #0a0a1a;
+            color: #e0e0e0;
+            font-family: 'Segoe UI', 'Malgun Gothic', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+            padding: 15px;
+        }
+        #app {
+            display: flex;
+            gap: 20px;
+            max-width: 1100px;
+        }
+        #canvas-wrap {
+            position: relative;
+            flex-shrink: 0;
+        }
+        canvas {
+            border: 2px solid #2a2a4a;
+            cursor: crosshair;
+            display: block;
+        }
+        #overlay {
+            position: absolute;
+            top: 0; left: 0;
+            pointer-events: none;
+            font-size: 14px;
+            color: #fff;
+            background: rgba(0,0,0,0.75);
+            padding: 4px 8px;
+            border-radius: 4px;
+            display: none;
+        }
+        .panel {
+            width: 300px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        h1 {
+            font-size: 22px;
+            color: #ccd;
+            border-bottom: 1px solid #2a2a4a;
+            padding-bottom: 10px;
+        }
+        .section {
+            background: #12122a;
+            border: 1px solid #2a2a4a;
+            border-radius: 8px;
+            padding: 14px;
+        }
+        .section h2 {
+            font-size: 14px;
+            color: #8888aa;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .score-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .score-row .label { font-size: 14px; }
+        .score-row .value { font-size: 18px; font-weight: bold; }
+        .blue { color: #4fc3f7; }
+        .red { color: #ef5350; }
+        .bar-wrap {
+            height: 24px;
+            background: #1a1a2e;
+            border-radius: 4px;
+            overflow: hidden;
+            display: flex;
+            margin-top: 4px;
+        }
+        .bar-blue {
+            background: linear-gradient(90deg, #1565c0, #42a5f5);
+            height: 100%;
+            transition: width 0.3s;
+        }
+        .bar-red {
+            background: linear-gradient(90deg, #e53935, #c62828);
+            height: 100%;
+            transition: width 0.3s;
+        }
+        .turn-display {
+            text-align: center;
+            font-size: 28px;
+            font-weight: bold;
+            color: #ccd;
+        }
+        .turn-label {
+            text-align: center;
+            font-size: 12px;
+            color: #666;
+            margin-top: 2px;
+        }
+        .phase-text {
+            text-align: center;
+            font-size: 15px;
+            margin-top: 8px;
+            padding: 6px;
+            border-radius: 4px;
+        }
+        .phase-player {
+            background: rgba(79, 195, 247, 0.15);
+            color: #4fc3f7;
+        }
+        .phase-over {
+            background: rgba(255, 215, 0, 0.15);
+            color: #ffd700;
+        }
+        .instructions {
+            font-size: 13px;
+            line-height: 1.7;
+            color: #999;
+        }
+        .instructions kbd {
+            background: #2a2a4a;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 12px;
+            color: #ccd;
+        }
+        .cell-info {
+            font-size: 13px;
+            color: #aaa;
+            min-height: 40px;
+        }
+        .legend {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            font-size: 12px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .legend-color {
+            width: 14px;
+            height: 14px;
+            border-radius: 3px;
+        }
+        .btn {
+            background: #2a2a5a;
+            color: #ccd;
+            border: 1px solid #4a4a7a;
+            padding: 10px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            text-align: center;
+            transition: background 0.2s;
+        }
+        .btn:hover { background: #3a3a6a; }
+        #game-log {
+            max-height: 120px;
+            overflow-y: auto;
+            font-size: 12px;
+            color: #777;
+            line-height: 1.6;
+        }
+        #game-log::-webkit-scrollbar { width: 4px; }
+        #game-log::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+        #modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.7);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+        }
+        #modal.show { display: flex; }
+        .modal-box {
+            background: #12122a;
+            border: 2px solid #4a4a7a;
+            border-radius: 12px;
+            padding: 40px;
+            text-align: center;
+            max-width: 400px;
+        }
+        .modal-box h2 { font-size: 26px; margin-bottom: 12px; }
+        .modal-box p { font-size: 16px; color: #aaa; margin-bottom: 24px; }
+        .modal-box .btn { font-size: 16px; padding: 12px 32px; }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="panel">
+            <h1>문명 시뮬레이션</h1>
+
+            <div class="section">
+                <h2>점수</h2>
+                <div class="score-row">
+                    <span class="label blue">● 플레이어</span>
+                    <span class="value blue" id="blue-score">0</span>
+                </div>
+                <div class="score-row">
+                    <span class="label red">● 컴퓨터</span>
+                    <span class="value red" id="red-score">0</span>
+                </div>
+                <div class="bar-wrap">
+                    <div class="bar-blue" id="bar-blue" style="width:50%"></div>
+                    <div class="bar-red" id="bar-red" style="width:50%"></div>
+                </div>
+            </div>
+
+            <div class="section">
+                <h2>영토</h2>
+                <div class="score-row">
+                    <span class="label blue">칸 수</span>
+                    <span class="value blue" id="blue-cells">0</span>
+                </div>
+                <div class="score-row">
+                    <span class="label red">칸 수</span>
+                    <span class="value red" id="red-cells">0</span>
+                </div>
+                <div class="score-row">
+                    <span class="label" style="color:#666">중립</span>
+                    <span class="value" style="color:#666" id="neutral-cells">10000</span>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="turn-display" id="turn-display">턴 1</div>
+                <div class="turn-label">/ <span id="max-turns">200</span></div>
+                <div class="phase-text phase-player" id="phase-text">당신의 차례 — 이동할 곳을 클릭하세요</div>
+            </div>
+
+            <div class="section">
+                <h2>조작법</h2>
+                <div class="instructions">
+                    <kbd>클릭</kbd> 인접 칸 클릭 → 이동<br>
+                    <kbd>클릭</kbd> 현재 위치 클릭 → 머무르기<br>
+                    <kbd>Space</kbd> 머무르기<br>
+                    <kbd>방향키</kbd> 이동<br>
+                    <kbd>Q W E</kbd><br>
+                    <kbd>A &nbsp;S&nbsp; D</kbd> 8방향 + 머무르기<br>
+                    <kbd>Z &nbsp;X&nbsp; C</kbd>
+                </div>
+            </div>
+
+            <div class="section">
+                <h2>범례</h2>
+                <div class="legend">
+                    <div class="legend-item"><div class="legend-color" style="background:#1a1a2e;border:1px solid #333"></div> 중립</div>
+                    <div class="legend-item"><div class="legend-color" style="background:#1565c0"></div> 플레이어</div>
+                    <div class="legend-item"><div class="legend-color" style="background:#c62828"></div> 컴퓨터</div>
+                    <div class="legend-item"><div class="legend-color" style="background:rgba(255,255,255,0.3);border:2px solid #4fc3f7;"></div> 이동 가능</div>
+                </div>
+            </div>
+
+            <div class="section">
+                <h2>셀 정보</h2>
+                <div class="cell-info" id="cell-info">마우스를 올려 확인하세요</div>
+            </div>
+
+            <div class="section">
+                <h2>로그</h2>
+                <div id="game-log"></div>
+            </div>
+
+            <button class="btn" onclick="newGame()">새 게임</button>
+        </div>
+
+        <div id="canvas-wrap">
+            <canvas id="canvas"></canvas>
+            <div id="overlay"></div>
+        </div>
+    </div>
+
+    <div id="modal">
+        <div class="modal-box">
+            <h2 id="modal-title">게임 종료</h2>
+            <p id="modal-msg"></p>
+            <button class="btn" onclick="closeModal(); newGame();">다시 하기</button>
+        </div>
+    </div>
+
+    <script>
+    // ─── Constants ───
+    const GRID = 100;
+    const CELL = 7;
+    const NONE = 0, BLUE = 1, RED = 2;
+    const MAX_PTS = 10;
+    const MAX_TURNS = 200;
+    const SPREAD_THRESHOLD = 3;
+
+    // ─── State ───
+    let owner, pts;
+    let px, py, cx, cy;
+    let turn, phase; // 'player' | 'gameover'
+    let validMoves;
+    let hoverX = -1, hoverY = -1;
+
+    // ─── DOM ───
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = GRID * CELL;
+    canvas.height = GRID * CELL;
+
+    // ─── Helpers ───
+    function idx(x, y) { return y * GRID + x; }
+    function inBounds(x, y) { return x >= 0 && x < GRID && y >= 0 && y < GRID; }
+
+    function getCellColor(o, p) {
+        if (o === NONE) return [26, 26, 46];
+        const t = Math.min(p, MAX_PTS) / MAX_PTS;
+        if (o === BLUE) {
+            return [10 + t * 20 | 0, 40 + t * 100 | 0, 120 + t * 135 | 0];
+        } else {
+            return [120 + t * 135 | 0, 20 + t * 40 | 0, 20 + t * 30 | 0];
+        }
+    }
+
+    // ─── Init ───
+    function newGame() {
+        owner = new Uint8Array(GRID * GRID);
+        pts = new Uint8Array(GRID * GRID);
+
+        px = 20; py = 50;
+        cx = 79; cy = 50;
+
+        owner[idx(px, py)] = BLUE; pts[idx(px, py)] = 1;
+        owner[idx(cx, cy)] = RED;  pts[idx(cx, cy)] = 1;
+
+        turn = 1;
+        phase = 'player';
+        validMoves = computeValidMoves(px, py);
+        clearLog();
+        addLog('게임 시작! 이동할 곳을 선택하세요.');
+        updateUI();
+        render();
+        closeModal();
+    }
+
+    function computeValidMoves(fromX, fromY) {
+        const moves = [];
+        for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+                const nx = fromX + dx, ny = fromY + dy;
+                if (!inBounds(nx, ny)) continue;
+                if (nx === cx && ny === cy) continue; // can't move onto computer
+                moves.push({ x: nx, y: ny, stay: dx === 0 && dy === 0 });
+            }
+        }
+        return moves;
+    }
+
+    // ─── Player Action ───
+    function doPlayerMove(move) {
+        if (phase !== 'player') return;
+
+        if (move.stay) {
+            pts[idx(px, py)] = Math.min(MAX_PTS, pts[idx(px, py)] + 1);
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    if (dx === 0 && dy === 0) continue;
+                    const nx = px + dx, ny = py + dy;
+                    if (inBounds(nx, ny) && owner[idx(nx, ny)] === BLUE) {
+                        pts[idx(nx, ny)] = Math.min(MAX_PTS, pts[idx(nx, ny)] + 1);
+                    }
+                }
+            }
+            addLog(`턴 ${turn}: 머무르기 (강화)`);
+        } else {
+            px = move.x; py = move.y;
+            const i = idx(px, py);
+            if (owner[i] !== BLUE) {
+                owner[i] = BLUE;
+                pts[i] = 1;
+            }
+            addLog(`턴 ${turn}: 이동 → (${px}, ${py})`);
+        }
+
+        doComputerMove();
+        resolveTurn();
+    }
+
+    // ─── Computer AI ───
+    function doComputerMove() {
+        let bestScore = -Infinity;
+        let bestMoves = [];
+
+        for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+                const nx = cx + dx, ny = cy + dy;
+                if (!inBounds(nx, ny)) continue;
+                if (nx === px && ny === py) continue;
+
+                const isStay = dx === 0 && dy === 0;
+                let score = evaluateAI(nx, ny, isStay);
+                score += (Math.random() - 0.5) * 1.5;
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestMoves = [{ x: nx, y: ny, stay: isStay }];
+                } else if (Math.abs(score - bestScore) < 0.01) {
+                    bestMoves.push({ x: nx, y: ny, stay: isStay });
+                }
+            }
+        }
+
+        const pick = bestMoves[Math.floor(Math.random() * bestMoves.length)];
+
+        if (pick.stay) {
+            pts[idx(cx, cy)] = Math.min(MAX_PTS, pts[idx(cx, cy)] + 1);
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    if (dx === 0 && dy === 0) continue;
+                    const nx = cx + dx, ny = cy + dy;
+                    if (inBounds(nx, ny) && owner[idx(nx, ny)] === RED) {
+                        pts[idx(nx, ny)] = Math.min(MAX_PTS, pts[idx(nx, ny)] + 1);
+                    }
+                }
+            }
+        } else {
+            cx = pick.x; cy = pick.y;
+            const i = idx(cx, cy);
+            if (owner[i] !== RED) {
+                owner[i] = RED;
+                pts[i] = 1;
+            }
+        }
+    }
+
+    function evaluateAI(x, y, isStay) {
+        let score = 0;
+        if (isStay) {
+            let ownNearby = 0;
+            let enemyNearby = false;
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    const nx = x + dx, ny = y + dy;
+                    if (!inBounds(nx, ny)) continue;
+                    const o = owner[idx(nx, ny)];
+                    if (o === RED) ownNearby++;
+                    if (o === BLUE) enemyNearby = true;
+                }
+            }
+            score = ownNearby * 1.5;
+            if (enemyNearby) score += 3; // defend border
+            if (pts[idx(x, y)] < 4) score += 2; // build up weak cell
+        } else {
+            const o = owner[idx(x, y)];
+            if (o === NONE) {
+                score = 5;
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                        const nx = x + dx, ny = y + dy;
+                        if (!inBounds(nx, ny)) continue;
+                        if (owner[idx(nx, ny)] === NONE) score += 0.6;
+                        if (owner[idx(nx, ny)] === BLUE) score += 0.3;
+                    }
+                }
+            } else if (o === BLUE) {
+                score = 3 + pts[idx(x, y)] * 0.3;
+            } else {
+                // own cell — value based on proximity to frontier
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                        const nx = x + dx, ny = y + dy;
+                        if (!inBounds(nx, ny)) continue;
+                        if (owner[idx(nx, ny)] === NONE) score += 1.2;
+                        if (owner[idx(nx, ny)] === BLUE) score += 0.5;
+                    }
+                }
+            }
+        }
+        return score;
+    }
+
+    // ─── Turn Resolution ───
+    function resolveTurn() {
+        // 1) Natural growth + spread
+        const newOwner = new Uint8Array(owner);
+        const newPts = new Uint8Array(pts);
+
+        for (let y = 0; y < GRID; y++) {
+            for (let x = 0; x < GRID; x++) {
+                const i = idx(x, y);
+                if (owner[i] === NONE) continue;
+
+                // +1 point
+                newPts[i] = Math.min(MAX_PTS, pts[i] + 1);
+
+                // Spread if threshold met
+                if (pts[i] >= SPREAD_THRESHOLD) {
+                    for (let dy = -1; dy <= 1; dy++) {
+                        for (let dx = -1; dx <= 1; dx++) {
+                            if (dx === 0 && dy === 0) continue;
+                            const nx = x + dx, ny = y + dy;
+                            if (!inBounds(nx, ny)) continue;
+                            const ni = idx(nx, ny);
+                            if (owner[ni] === NONE && newOwner[ni] === NONE) {
+                                newOwner[ni] = owner[i];
+                                newPts[ni] = 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Copy back
+        for (let i = 0; i < GRID * GRID; i++) {
+            owner[i] = newOwner[i];
+            pts[i] = newPts[i];
+        }
+
+        // 2) Border conflict: -1 per adjacent enemy cell
+        const dmg = new Uint8Array(GRID * GRID);
+        for (let y = 0; y < GRID; y++) {
+            for (let x = 0; x < GRID; x++) {
+                const i = idx(x, y);
+                if (owner[i] === NONE) continue;
+                let enemyCount = 0;
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                        if (dx === 0 && dy === 0) continue;
+                        const nx = x + dx, ny = y + dy;
+                        if (!inBounds(nx, ny)) continue;
+                        if (owner[idx(nx, ny)] !== NONE && owner[idx(nx, ny)] !== owner[i]) {
+                            enemyCount++;
+                        }
+                    }
+                }
+                dmg[i] = enemyCount;
+            }
+        }
+        for (let i = 0; i < GRID * GRID; i++) {
+            if (dmg[i] > 0) {
+                const d = Math.min(pts[i], dmg[i]);
+                pts[i] -= d;
+                if (pts[i] <= 0) {
+                    owner[i] = NONE;
+                    pts[i] = 0;
+                }
+            }
+        }
+
+        // Ensure player/computer cells survive
+        if (owner[idx(px, py)] !== BLUE) { owner[idx(px, py)] = BLUE; pts[idx(px, py)] = Math.max(pts[idx(px, py)], 1); }
+        if (owner[idx(cx, cy)] !== RED)  { owner[idx(cx, cy)] = RED;  pts[idx(cx, cy)] = Math.max(pts[idx(cx, cy)], 1); }
+
+        // 3) Random spawn
+        const neutralList = [];
+        for (let i = 0; i < GRID * GRID; i++) {
+            if (owner[i] === NONE) neutralList.push(i);
+        }
+        if (neutralList.length > 0) {
+            let ri = Math.floor(Math.random() * neutralList.length);
+            owner[neutralList[ri]] = BLUE;
+            pts[neutralList[ri]] = 1;
+            neutralList.splice(ri, 1);
+        }
+        if (neutralList.length > 0) {
+            let ri = Math.floor(Math.random() * neutralList.length);
+            owner[neutralList[ri]] = RED;
+            pts[neutralList[ri]] = 1;
+        }
+
+        // 4) Next turn
+        turn++;
+        const counts = calcScores();
+
+        // Win check
+        if (counts.neutral === 0 || turn > MAX_TURNS) {
+            phase = 'gameover';
+            showResult(counts);
+        } else {
+            phase = 'player';
+            validMoves = computeValidMoves(px, py);
+        }
+
+        updateUI();
+        render();
+    }
+
+    // ─── Scoring ───
+    function calcScores() {
+        let bs = 0, rs = 0, bc = 0, rc = 0, nc = 0;
+        for (let i = 0; i < GRID * GRID; i++) {
+            if (owner[i] === BLUE) { bs += pts[i]; bc++; }
+            else if (owner[i] === RED) { rs += pts[i]; rc++; }
+            else { nc++; }
+        }
+        return { blueScore: bs, redScore: rs, blueCells: bc, redCells: rc, neutral: nc };
+    }
+
+    function updateUI() {
+        const c = calcScores();
+        document.getElementById('blue-score').textContent = c.blueScore;
+        document.getElementById('red-score').textContent = c.redScore;
+        document.getElementById('blue-cells').textContent = c.blueCells;
+        document.getElementById('red-cells').textContent = c.redCells;
+        document.getElementById('neutral-cells').textContent = c.neutral;
+        document.getElementById('turn-display').textContent = `턴 ${turn}`;
+
+        const total = c.blueScore + c.redScore || 1;
+        document.getElementById('bar-blue').style.width = (c.blueScore / total * 100) + '%';
+        document.getElementById('bar-red').style.width = (c.redScore / total * 100) + '%';
+
+        const phaseEl = document.getElementById('phase-text');
+        if (phase === 'player') {
+            phaseEl.className = 'phase-text phase-player';
+            phaseEl.textContent = '당신의 차례 — 이동할 곳을 클릭하세요';
+        } else {
+            phaseEl.className = 'phase-text phase-over';
+            phaseEl.textContent = '게임 종료';
+        }
+    }
+
+    function showResult(c) {
+        const modal = document.getElementById('modal');
+        const title = document.getElementById('modal-title');
+        const msg = document.getElementById('modal-msg');
+
+        if (c.blueScore > c.redScore) {
+            title.textContent = '승리!';
+            title.style.color = '#4fc3f7';
+        } else if (c.redScore > c.blueScore) {
+            title.textContent = '패배...';
+            title.style.color = '#ef5350';
+        } else {
+            title.textContent = '무승부';
+            title.style.color = '#ffd700';
+        }
+        msg.textContent = `플레이어 ${c.blueScore}점 (${c.blueCells}칸)  vs  컴퓨터 ${c.redScore}점 (${c.redCells}칸)`;
+        modal.classList.add('show');
+    }
+
+    function closeModal() {
+        document.getElementById('modal').classList.remove('show');
+    }
+
+    // ─── Rendering ───
+    const imgData = ctx.createImageData(GRID * CELL, GRID * CELL);
+    const buf = imgData.data;
+
+    function render() {
+        // Draw cells
+        for (let gy = 0; gy < GRID; gy++) {
+            for (let gx = 0; gx < GRID; gx++) {
+                const i = idx(gx, gy);
+                const [r, g, b] = getCellColor(owner[i], pts[i]);
+                const sx = gx * CELL, sy = gy * CELL;
+                for (let py2 = sy; py2 < sy + CELL; py2++) {
+                    for (let px2 = sx; px2 < sx + CELL; px2++) {
+                        const off = (py2 * GRID * CELL + px2) * 4;
+                        buf[off] = r; buf[off+1] = g; buf[off+2] = b; buf[off+3] = 255;
+                    }
+                }
+            }
+        }
+        ctx.putImageData(imgData, 0, 0);
+
+        // Valid moves highlight
+        if (phase === 'player') {
+            ctx.strokeStyle = 'rgba(79, 195, 247, 0.6)';
+            ctx.lineWidth = 2;
+            for (const m of validMoves) {
+                ctx.strokeRect(m.x * CELL + 1, m.y * CELL + 1, CELL - 2, CELL - 2);
+            }
+        }
+
+        // Hover highlight
+        if (hoverX >= 0 && hoverY >= 0) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+            ctx.fillRect(hoverX * CELL, hoverY * CELL, CELL, CELL);
+        }
+
+        // Player marker
+        drawMarker(px, py, '#4fc3f7', '#fff');
+        // Computer marker
+        drawMarker(cx, cy, '#ef5350', '#fff');
+    }
+
+    function drawMarker(x, y, color, borderColor) {
+        const cx2 = x * CELL + CELL / 2;
+        const cy2 = y * CELL + CELL / 2;
+        const r = CELL / 2 - 1;
+
+        ctx.beginPath();
+        ctx.arc(cx2, cy2, r + 1, 0, Math.PI * 2);
+        ctx.fillStyle = borderColor;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(cx2, cy2, r, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+
+        // Glow
+        ctx.beginPath();
+        ctx.arc(cx2, cy2, r + 3, 0, Math.PI * 2);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 0.4;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+    }
+
+    // ─── Input ───
+    canvas.addEventListener('click', function(e) {
+        if (phase !== 'player') return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = Math.floor((e.clientX - rect.left) / (rect.width / GRID));
+        const my = Math.floor((e.clientY - rect.top) / (rect.height / GRID));
+        const move = validMoves.find(m => m.x === mx && m.y === my);
+        if (move) doPlayerMove(move);
+    });
+
+    canvas.addEventListener('mousemove', function(e) {
+        const rect = canvas.getBoundingClientRect();
+        const mx = Math.floor((e.clientX - rect.left) / (rect.width / GRID));
+        const my = Math.floor((e.clientY - rect.top) / (rect.height / GRID));
+        if (mx !== hoverX || my !== hoverY) {
+            hoverX = mx; hoverY = my;
+            if (inBounds(mx, my)) {
+                const i = idx(mx, my);
+                const ownerName = owner[i] === BLUE ? '플레이어' : owner[i] === RED ? '컴퓨터' : '중립';
+                document.getElementById('cell-info').textContent =
+                    `(${mx}, ${my}) | ${ownerName} | 점수: ${pts[i]}`;
+            }
+            render();
+        }
+    });
+
+    canvas.addEventListener('mouseleave', function() {
+        hoverX = -1; hoverY = -1;
+        document.getElementById('cell-info').textContent = '마우스를 올려 확인하세요';
+        render();
+    });
+
+    // Keyboard
+    const KEY_MAP = {
+        'ArrowUp':    [0, -1], 'ArrowDown':  [0, 1],
+        'ArrowLeft':  [-1, 0], 'ArrowRight': [1, 0],
+        'w': [0, -1], 'W': [0, -1],
+        'a': [-1, 0], 'A': [-1, 0],
+        's': [0, 0],  'S': [0, 0],   // stay
+        'd': [1, 0],  'D': [1, 0],
+        'q': [-1, -1], 'Q': [-1, -1],
+        'e': [1, -1],  'E': [1, -1],
+        'z': [-1, 1],  'Z': [-1, 1],
+        'x': [0, 1],   'X': [0, 1],
+        'c': [1, 1],   'C': [1, 1],
+        ' ': [0, 0],   // space = stay
+    };
+
+    document.addEventListener('keydown', function(e) {
+        if (phase !== 'player') return;
+        const dir = KEY_MAP[e.key];
+        if (!dir) return;
+        e.preventDefault();
+
+        const tx = px + dir[0], ty = py + dir[1];
+        const move = validMoves.find(m => m.x === tx && m.y === ty);
+        if (move) doPlayerMove(move);
+    });
+
+    // ─── Log ───
+    function addLog(msg) {
+        const el = document.getElementById('game-log');
+        el.innerHTML += msg + '<br>';
+        el.scrollTop = el.scrollHeight;
+    }
+    function clearLog() {
+        document.getElementById('game-log').innerHTML = '';
+    }
+
+    // ─── Start ───
+    newGame();
+    </script>
+</body>
+</html>
